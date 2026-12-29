@@ -282,9 +282,9 @@ func _build_scale_controls(canvas: CanvasLayer) -> void:
     title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45, 1.0))
     vbox.add_child(title)
 
-    var knight_value: float = player.knight_scale if is_instance_valid(player) else 0.4061
-    var horse_value: float = player.mount_scale if is_instance_valid(player) else 0.3724
-    var tiger_value: float = player.tiger_mount_scale if is_instance_valid(player) else 0.3198
+    var knight_value: float = player.knight_scale if is_instance_valid(player) else 0.44
+    var horse_value: float = player.mount_scale if is_instance_valid(player) else 0.37
+    var tiger_value: float = player.tiger_mount_scale if is_instance_valid(player) else 0.32
 
     _add_scale_slider(vbox, "Cavaleiro", 0.20, 1.00, 0.005, knight_value, Callable(player, "set_knight_scale"))
     _add_scale_slider(vbox, "Cavalo", 0.20, 1.00, 0.005, horse_value, Callable(player, "set_mount_scale"))

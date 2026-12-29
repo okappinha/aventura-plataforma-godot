@@ -6,11 +6,12 @@ signal died
 
 const SPEED := 260.0
 const JUMP_VELOCITY := -480.0
+const MOUNT_JUMP_VELOCITY := -540.0 # montaria pula mais alto que o jogador a pé
 const GRAVITY := 1200.0
 const MAX_HEALTH := 3
 
-# Salto duplo
-const MAX_JUMPS := 2
+# Salto único (sem pulo duplo)
+const MAX_JUMPS := 1
 var jumps_remaining := MAX_JUMPS
 
 # Dash
@@ -21,6 +22,7 @@ const DASH_DURATION := 0.16
 const MAX_STAMINA := 2
 const STAMINA_RECHARGE_TIME := 1.5       # segundos para recuperar 1 carga
 const STAMINA_RECHARGE_DELAY := 1.5      # espera após usar o dash até começar a regenerar
+const DEFEND_STAMINA_RECHARGE_DELAY := 1.0 # espera após parar de defender até voltar a regenerar
 
 var is_dashing := false
 var dash_timer := 0.0
@@ -79,9 +81,9 @@ const MOUNT_TIGER_TEXTURE := preload("res://mount_tiger_spritesheet.png")
 var selected_mount := 0 # 0: Cavalo, 1: Tigre de Magma
 # Escalas dos sprites (ajustáveis em tempo real pelos sliders da interface).
 # As posições verticais são calculadas a partir da escala para os pés ficarem no chão.
-const KNIGHT_SCALE_DEFAULT := 0.4061
-const MOUNT_SCALE_DEFAULT := 0.3724
-const TIGER_MOUNT_SCALE_DEFAULT := 0.3198
+const KNIGHT_SCALE_DEFAULT := 0.44
+const MOUNT_SCALE_DEFAULT := 0.37
+const TIGER_MOUNT_SCALE_DEFAULT := 0.32
 # Distância (em px do quadro original) entre o centro do quadro e a base dos pés
 const KNIGHT_FEET_OFFSET := 68.857143
 const MOUNT_FEET_OFFSET := 105.0
@@ -268,10 +270,10 @@ func _physics_process(delta: float) -> void:
         return
 
     # Estamina: enquanto defende (K), a regeneração fica pausada.
-    # Ao parar de defender, aplica o mesmo intervalo (STAMINA_RECHARGE_DELAY)
+    # Ao parar de defender, espera DEFEND_STAMINA_RECHARGE_DELAY (1 s)
     # antes de voltar a regenerar; se defender novamente nesse meio-tempo, reinicia.
     if is_defending:
-        stamina_recharge_delay_timer = STAMINA_RECHARGE_DELAY
+        stamina_recharge_delay_timer = DEFEND_STAMINA_RECHARGE_DELAY
     elif stamina < MAX_STAMINA:
         if stamina_recharge_delay_timer > 0.0:
             stamina_recharge_delay_timer = maxf(stamina_recharge_delay_timer - delta, 0.0)
@@ -333,14 +335,14 @@ func _physics_process(delta: float) -> void:
     # Defesa com a tecla K (segurar)
     var next_defending := Input.is_action_pressed("defend") and not is_dashing and not is_attacking
     if next_defending and not was_defending:
-        stamina_recharge_delay_timer = STAMINA_RECHARGE_DELAY
+        stamina_recharge_delay_timer = DEFEND_STAMINA_RECHARGE_DELAY
     is_defending = next_defending
     was_defending = is_defending
 
-    # Direção horizontal (não vira enquanto está defendendo)
+    # Direção horizontal (não vira enquanto está defendendo ou atacando)
     var direction := Input.get_axis("move_left", "move_right")
 
-    if direction != 0 and not is_dashing and not is_defending:
+    if direction != 0 and not is_dashing and not is_defending and not is_attacking:
         facing = sign(direction)
 
     # Inicia ataque com a tecla J
@@ -399,18 +401,16 @@ func _physics_process(delta: float) -> void:
         elif velocity.y > 0:
             velocity.y = 0
 
-        # Salto e salto duplo (não é possível pular enquanto está defendendo)
-        if Input.is_action_just_pressed("jump") and jumps_remaining > 0 and not is_defending:
-            velocity.y = JUMP_VELOCITY
+        # Salto e salto duplo (não é possível pular enquanto defende ou ataca)
+        if Input.is_action_just_pressed("jump") and jumps_remaining > 0 and not is_defending and not is_attacking:
+            velocity.y = MOUNT_JUMP_VELOCITY if is_mounted else JUMP_VELOCITY
             jumps_remaining -= 1
 
-        # Movimentação (reduz durante o ataque; parado na defesa; mais rápido montado)
+        # Movimentação (parado na defesa e no ataque; mais rápido montado)
         if knockback_timer > 0.0:
             velocity.x = knockback_velocity
-        elif is_defending:
+        elif is_defending or is_attacking:
             velocity.x = 0.0
-        elif is_attacking and is_on_floor():
-            velocity.x = direction * (SPEED * 0.45)
         elif is_mounted:
             velocity.x = direction * MOUNT_SPEED
         else:
