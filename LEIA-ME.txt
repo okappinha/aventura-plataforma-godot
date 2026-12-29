@@ -1,0 +1,72 @@
+AVENTURA DE PLATAFORMA - GODOT 4
+
+Como abrir:
+1. Extraia o arquivo ZIP para uma pasta.
+2. Abra o Godot Project Manager.
+3. Clique em Importar.
+4. Selecione o arquivo project.godot desta pasta.
+5. Importe e execute o projeto.
+
+Controles:
+- A / D ou setas: mover
+- Espaço ou seta para cima: pular (salto duplo)
+- Shift esquerdo: dash (usa 1 das 2 cargas de estamina; veja abaixo)
+- J: atacar
+- K (segurar): defender com o escudo (bloqueia golpes de inimigos e do chefe).
+  Enquanto defende, o cavaleiro fica parado no mesmo lugar (não anda e não pula).
+- M: montar / desmontar a montaria (cavalo). Montado o cavaleiro fica mais
+  rápido (380 em vez de 260). J, K ou Shift (ataque, defesa, dash) desmontam
+  automaticamente, pois essas ações são feitas a pé.
+- R: reiniciar após derrota ou vitória
+
+Estamina:
+- O personagem tem 2 cargas de estamina (aparece no HUD como "Estamina: 2/2").
+- Cada dash com Shift consome 1 carga; dá para dar os dois dashes seguidos.
+- Sem cargas (0/2) o Shift não faz nada.
+- As cargas recarregam sozinhas com o tempo: 1 carga a cada 1,5 s.
+- Depois de usar o dash, a estamina fica 1,5 s sem regenerar (intervalo de
+  espera); só depois desse intervalo a próxima carga começa a encher. Se usar
+  outro dash nesse meio-tempo, o intervalo recomeça.
+- A estamina só é gasta pelo dash; andar, pular, atacar, defender e montar
+  não consomem cargas.
+- Indicador visual de estamina: dois retângulos finos (3,2 x 9,6 px), sem borda,
+  separados um do outro por um vão de 2,4 px e alinhados na vertical (o de baixo
+  é a 1ª carga e o de cima a 2ª), com fundo preto opaco e preenchimento verde
+  vibrante que sobe de baixo para cima. Fica sempre atrás do personagem (do lado
+  oposto ao que ele está virado) e acompanha o cavalo quando montado.
+  Retângulo cheio (verde mais forte) = carga disponível; retângulo enchendo
+  (verde um pouco mais escuro) = carga em recarga; só o fundo preto = carga
+  vazia (ou aguardando o intervalo de regeneração).
+- O indicador só aparece no momento em que o dash é usado (não aparece com a
+  estamina cheia). Depois que os dois retângulos ficam cheios, ele permanece
+  ~0,5 s na tela e desaparece. Um novo dash nesse meio-tempo mantém o indicador
+  visível.
+
+Progressão:
+- Fase 1: atravesse a fase e alcance o portal roxo no final.
+- Fase 2: acerte o chefe com três dashes.
+- O chefe pisca em branco quando recebe dano.
+- O chefe atira bolas de fogo na direção do jogador a cada ~2 segundos:
+  desvie pulando/andando ou segure K para bloquear com o escudo (a bola some
+  com a faísca no escudo e você não perde vida). O dash também destrói a bola.
+
+Spritesheet do cavaleiro (knight_spritesheet.png):
+- Grade 4x6: 896x1344 px, com 24 quadros de 224x224 px.
+- Linha 0: Idle | Linha 1: Run | Linha 2: Jump | Linha 3: Dash | Linha 4: Attack | Linha 5: Defend
+- Linha 5 (defesa): quadro 0 = entrando na guarda, quadro 1 = postura firme,
+  quadro 2 = impacto com faísca no escudo, quadro 3 = recuperação.
+- O script scripts/player.gd usa hframes = 4 e vframes = 6.
+  Não troque por uma versão antiga 4x5 (895x1120 px): os quadros ficam deslocados
+  e a tecla K mostraria quadros errados.
+
+Spritesheet da montaria (mount_spritesheet.png):
+- Grade 4x3: 1152x864 px, com 12 quadros de 288x288 px (fundo transparente).
+- Linha 0: Idle | Linha 1: Run | Linha 2: Jump
+- Ativada com a tecla M; o script scripts/player.gd alterna entre as duas
+  spritesheets (hframes = 4, vframes = 3 quando montado).
+- No ar (montado) só a linha 2 (Jump) é usada, mesmo segurando A/D ou setas:
+  quadro 8 = impulsão, quadro 9 = subindo, quadro 10 = caindo. A linha 2 não
+  cicla como a corrida; a linha 1 (Run) só aparece com o cavalo no chão.
+
+Observação:
+Abra na sua versão do Godot 4 para validar a execução no seu computador.
