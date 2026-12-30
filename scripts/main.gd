@@ -3,6 +3,7 @@ extends Node2D
 const PlayerScript = preload("res://scripts/player.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const BossScript = preload("res://scripts/boss.gd")
+const InventoryUIScript = preload("res://scripts/inventory_ui.gd")
 
 var player: CharacterBody2D
 var camera: Camera2D
@@ -10,13 +11,19 @@ var boss: CharacterBody2D
 var level_root: Node2D
 
 var hud_label: Label
+var souls_gain_label: Label
 var mount_panel: PanelContainer
 var mount_panel_open := false
+var inventory_ui: CanvasLayer
+var inventory_open := false
 var boss_label: Label
 var message_label: Label
 
 var stamina_value := 2
 var stamina_max := 2
+var souls := 0
+var souls_gain_pending := 0
+var souls_gain_tween: Tween
 var game_over := false
 var won := false
 var current_stage := 1
@@ -32,6 +39,7 @@ func _ready() -> void:
     _build_player()
     _build_ui()
     _build_mount_panel()
+    _build_inventory_panel()
     _update_hud()
 
 
@@ -92,6 +100,8 @@ func _start_boss_stage() -> void:
     if is_instance_valid(player):
         player.mount_enabled = false
         player.set_mounted(false)
+        # Como nos frascos de Path of Exile, a poção é reabastecida ao chegar em um novo local
+        player.refill_potion()
 
     # Remove os elementos e projéteis da fase anterior
     for ball in get_tree().get_nodes_in_group("boss_projectiles"):
@@ -153,6 +163,7 @@ func _add_enemy(pos: Vector2, left_limit: float, right_limit: float) -> void:
     enemy.position = pos
     enemy.left_limit = left_limit
     enemy.right_limit = right_limit
+    enemy.defeated.connect(_on_enemy_defeated)
 
     level_root.add_child(enemy)
 
@@ -195,6 +206,7 @@ func _build_player() -> void:
 
     player.health_changed.connect(_on_health_changed)
     player.stamina_changed.connect(_on_stamina_changed)
+    player.potion_charges_changed.connect(_on_potion_charges_changed)
     player.died.connect(_on_player_died)
     stamina_value = player.stamina
     stamina_max = player.MAX_STAMINA
@@ -226,6 +238,13 @@ func _build_ui() -> void:
     hud_label.add_theme_color_override("font_color", Color.WHITE)
     canvas.add_child(hud_label)
 
+    # Número azul pequeno que aparece ao lado de "Almas: N" ao ganhar almas
+    souls_gain_label = Label.new()
+    souls_gain_label.visible = false
+    souls_gain_label.add_theme_font_size_override("font_size", 14)
+    souls_gain_label.add_theme_color_override("font_color", Color("#4fb3ff"))
+    canvas.add_child(souls_gain_label)
+
     boss_label = Label.new()
     boss_label.position = Vector2(22, 55)
     boss_label.add_theme_font_size_override("font_size", 20)
@@ -246,13 +265,13 @@ func _build_ui() -> void:
     canvas.add_child(message_label)
 
     var controls := Label.new()
-    controls.text = "A/D ou setas: mover   Espaço: pular   Shift: dash (2 cargas)   J: atacar   K: defender   M: montaria   P: escolher montaria   R: reiniciar"
+    controls.text = "A/D ou setas: mover  Espaço: pular  Shift: dash  J: atacar  K: defender  1: poção  M: montaria  P: montarias  I: inventário  R: reiniciar"
     controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-    controls.offset_left = 22
+    controls.offset_left = 14
     controls.offset_top = -35
-    controls.offset_right = 940
+    controls.offset_right = 946
     controls.offset_bottom = -10
-    controls.add_theme_font_size_override("font_size", 15)
+    controls.add_theme_font_size_override("font_size", 14)
     controls.add_theme_color_override("font_color", Color("#dfe6e9"))
     canvas.add_child(controls)
 
@@ -339,22 +358,32 @@ func _update_hud() -> void:
         return
 
     if current_stage == 1:
-        hud_label.text = "Fase 1   Vida: %d   Estamina: %d/%d" % [
+        hud_label.text = "Fase 1   HP: %d/%d   Estamina: %d/%d   Poção: %d/%d   Almas: %d" % [
             player.health,
+            player.MAX_HEALTH,
             stamina_value,
-            stamina_max
+            stamina_max,
+            player.potion_charges,
+            player.POTION_MAX_CHARGES,
+            souls
         ]
         boss_label.visible = false
     else:
-        hud_label.text = "Fase 2   Vida: %d   Estamina: %d/%d" % [
+        hud_label.text = "Fase 2   HP: %d/%d   Estamina: %d/%d   Poção: %d/%d   Almas: %d" % [
             player.health,
+            player.MAX_HEALTH,
             stamina_value,
-            stamina_max
+            stamina_max,
+            player.potion_charges,
+            player.POTION_MAX_CHARGES,
+            souls
         ]
 
-        if is_instance_valid(boss):
+        if is_instance_valid(boss) and not won:
             boss_label.visible = true
             boss_label.text = "CHEFE: %d/3" % boss.health
+
+    _update_souls_gain_position()
 
 func _on_health_changed(_value: int) -> void:
     _update_hud()
@@ -364,6 +393,13 @@ func _on_stamina_changed(value: int, maximum: int) -> void:
     stamina_value = value
     stamina_max = maximum
     _update_hud()
+
+
+func _on_potion_charges_changed(charges: int, _maximum: int) -> void:
+    # Mantém o HUD e o inventário sincronizados com as cargas da poção
+    _update_hud()
+    if is_instance_valid(inventory_ui) and is_instance_valid(player):
+        inventory_ui.set_flask_charges(player.POTION_ITEM_ID, charges)
 
 
 func _on_boss_health_changed(value: int) -> void:
@@ -387,29 +423,135 @@ func _on_goal_entered(body: Node2D) -> void:
         call_deferred("_start_boss_stage")
 
 
-func _on_boss_defeated() -> void:
+func _on_enemy_defeated(souls_reward: int, _drop_position: Vector2) -> void:
+    # Derrotar inimigos concede apenas almas; não recarrega a Poção de HP
+    _gain_souls(souls_reward)
+
+
+func _gain_souls(amount: int) -> void:
+    # Almas são a moeda do jogo: somam ao total e aparecem no HUD
+    souls += amount
+    _update_hud()
+    if is_instance_valid(inventory_ui):
+        inventory_ui.set_souls(souls)
+    _show_souls_gain(amount)
+
+
+func _on_inventory_souls_requested(amount: int) -> void:
+    # Item consumível usado no inventário (ex.: Alma de Soldado)
+    _gain_souls(amount)
+
+
+func _on_inventory_flask_requested(item_id: String) -> void:
+    # Frasco com cargas usado no inventário (Enter): a Poção de HP é a única por enquanto
+    if not is_instance_valid(player):
+        return
+    if item_id == player.POTION_ITEM_ID:
+        player.use_potion()
+        # Sincroniza mesmo quando o uso é recusado (ex.: HP já cheio)
+        if is_instance_valid(inventory_ui):
+            inventory_ui.set_flask_charges(item_id, player.potion_charges)
+
+
+func _on_inventory_closed() -> void:
+    inventory_open = false
+
+
+func _show_souls_gain(amount: int) -> void:
+    if not is_instance_valid(souls_gain_label):
+        return
+
+    # Se outra alma ainda está sendo exibida, soma no mesmo número e reinicia o fade
+    souls_gain_pending += amount
+    souls_gain_label.text = "+%d" % souls_gain_pending
+    souls_gain_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+    souls_gain_label.visible = true
+    _update_souls_gain_position()
+
+    if souls_gain_tween and souls_gain_tween.is_valid():
+        souls_gain_tween.kill()
+    souls_gain_tween = create_tween()
+    # Fica visível por um instante e depois some aos poucos
+    souls_gain_tween.tween_interval(0.6)
+    souls_gain_tween.tween_property(souls_gain_label, "modulate:a", 0.0, 1.0)
+    souls_gain_tween.tween_callback(_on_souls_gain_faded)
+
+
+func _on_souls_gain_faded() -> void:
+    souls_gain_pending = 0
+    if is_instance_valid(souls_gain_label):
+        souls_gain_label.visible = false
+
+
+func _update_souls_gain_position() -> void:
+    # Posiciona o número logo após "Almas: N" (e não depois do trecho seguinte do HUD)
+    if not is_instance_valid(hud_label) or not is_instance_valid(souls_gain_label):
+        return
+    var hud_font := hud_label.get_theme_font("font")
+    var hud_font_size := hud_label.get_theme_font_size("font_size")
+    var texto := hud_label.text
+    var inicio := texto.find("Almas: ")
+    if inicio >= 0:
+        var fim := inicio + "Almas: ".length()
+        while fim < texto.length() and texto.unicode_at(fim) >= 48 and texto.unicode_at(fim) <= 57:
+            fim += 1
+        texto = texto.substr(0, fim)
+    var text_width := hud_font.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, hud_font_size).x
+    souls_gain_label.position = Vector2(
+        hud_label.position.x + text_width + 6.0,
+        hud_label.position.y + 7.0
+    )
+
+
+func _on_boss_defeated(souls_reward: int, _drop_position: Vector2) -> void:
+    _gain_souls(souls_reward)
     won = true
+    boss_label.visible = true
     boss_label.text = "CHEFE DERROTADO!"
 
 
 func _process(_delta: float) -> void:
     if Input.is_action_just_pressed("restart") and (game_over or won):
+        get_tree().paused = false
         get_tree().reload_current_scene()
 
     if is_instance_valid(player) and player.global_position.y > 700 and not game_over and not won:
-        player.take_damage(99)
+        # Queda no abismo: perde todo o HP
+        player.take_damage(player.MAX_HEALTH)
 
 
 func _unhandled_input(event: InputEvent) -> void:
     if (InputMap.has_action("mount_menu") and event.is_action_pressed("mount_menu")) or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P):
         _toggle_mount_panel()
+    elif (InputMap.has_action("inventory") and event.is_action_pressed("inventory")) or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I):
+        _toggle_inventory_panel()
 
 
 func _toggle_mount_panel() -> void:
-    if not is_instance_valid(mount_panel):
+    if not is_instance_valid(mount_panel) or inventory_open:
         return
     mount_panel_open = not mount_panel_open
     mount_panel.visible = mount_panel_open
+
+
+func _toggle_inventory_panel() -> void:
+    _set_inventory_open(not inventory_open)
+
+
+func _set_inventory_open(open: bool) -> void:
+    if not is_instance_valid(inventory_ui):
+        return
+    if open:
+        if inventory_open:
+            return
+        # Fecha o painel de montaria se estiver aberto
+        if mount_panel_open and is_instance_valid(mount_panel):
+            mount_panel_open = false
+            mount_panel.visible = false
+        inventory_open = true
+        inventory_ui.open_inventory(souls)
+    elif inventory_open:
+        inventory_ui.close_inventory()
 
 
 func _select_mount_option(index: int) -> void:
@@ -489,3 +631,20 @@ func _build_mount_panel() -> void:
     vbox.add_child(btn_close)
 
     root_control.add_child(mount_panel)
+
+
+# ==========================================
+# INVENTÁRIO (tecla I) - inventário de itens estilo Dark Souls
+# ==========================================
+
+func _build_inventory_panel() -> void:
+    if is_instance_valid(inventory_ui):
+        return
+    inventory_ui = InventoryUIScript.new()
+    inventory_ui.name = "InventoryUI"
+    add_child(inventory_ui)
+    inventory_ui.closed.connect(_on_inventory_closed)
+    inventory_ui.souls_requested.connect(_on_inventory_souls_requested)
+    inventory_ui.flask_requested.connect(_on_inventory_flask_requested)
+    if is_instance_valid(player):
+        inventory_ui.set_flask_charges(player.POTION_ITEM_ID, player.potion_charges)

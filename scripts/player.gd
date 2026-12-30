@@ -2,13 +2,31 @@ extends CharacterBody2D
 
 signal health_changed(value: int)
 signal stamina_changed(value: int, maximum: int)
+signal potion_charges_changed(charges: int, max_charges: int)
 signal died
 
 const SPEED := 260.0
 const JUMP_VELOCITY := -480.0
 const MOUNT_JUMP_VELOCITY := -540.0 # montaria pula mais alto que o jogador a pé
 const GRAVITY := 1200.0
-const MAX_HEALTH := 3
+# Vida (HP): vai de 100 a 0
+const MAX_HEALTH := 100
+const ENEMY_CONTACT_DAMAGE := 20   # encostar em um inimigo comum
+const BOSS_CONTACT_DAMAGE := 25    # encostar no chefe
+
+# Poção de HP (estilo Path of Exile): menor frasco, com 2 cargas.
+# Cada carga recupera 20 de HP aos poucos, ao longo de 2 segundos (1 de HP a cada 0,1 s).
+# A poção não recarrega ao derrotar inimigos; as cargas são reabastecidas ao entrar na Fase 2.
+const POTION_ITEM_ID := "pocao_hp"
+const POTION_MAX_CHARGES := 2
+const POTION_HEAL_TOTAL := 20
+const POTION_HEAL_DURATION := 2.0
+const POTION_HEAL_TICK_AMOUNT := 1
+const POTION_HEAL_TICKS := 20 # 20 x 1 = 20 de HP em 2 s (1 tick a cada 0,1 s)
+const POTION_HEAL_TICK_INTERVAL := 0.1
+var potion_charges := POTION_MAX_CHARGES
+var potion_heal_ticks_left := 0
+var potion_heal_timer := 0.0
 
 # Salto: a pé e nas demais montarias é único; o Leão Alado tem salto duplo
 const MAX_JUMPS := 1
@@ -286,6 +304,13 @@ func _physics_process(delta: float) -> void:
     if health <= 0:
         return
 
+    # Poção de HP: recuperação ao longo do tempo (não interrompe ataque, defesa, dash etc.)
+    _update_potion_heal(delta)
+
+    # Beber a poção pela tecla 1 (também pode ser usada no inventário com Enter)
+    if Input.is_action_just_pressed("use_potion"):
+        use_potion()
+
     # Estamina: enquanto defende (K), a regeneração fica pausada.
     # Ao parar de defender, espera DEFEND_STAMINA_RECHARGE_DELAY (1 s)
     # antes de voltar a regenerar; se defender novamente nesse meio-tempo, reinicia.
@@ -452,11 +477,11 @@ func _physics_process(delta: float) -> void:
 
         if collider.is_in_group("bosses"):
             if not is_dashing:
-                take_damage(1, collider.global_position.x)
+                take_damage(BOSS_CONTACT_DAMAGE, collider.global_position.x)
 
         elif collider.is_in_group("enemies"):
             if not is_dashing:
-                take_damage(1, collider.global_position.x)
+                take_damage(ENEMY_CONTACT_DAMAGE, collider.global_position.x)
 
     _update_animation(delta)
     _update_stamina_indicator()
@@ -678,6 +703,8 @@ func take_damage(amount: int, source_x: float = NAN) -> void:
     health_changed.emit(health)
 
     if health <= 0:
+        potion_heal_ticks_left = 0
+        potion_heal_timer = 0.0
         died.emit()
     else:
         invulnerable = true
@@ -695,6 +722,64 @@ func take_damage(amount: int, source_x: float = NAN) -> void:
         hurt_timer = HURT_DURATION
         anim_frame = 0
         anim_timer = 0.0
+
+
+# ==========================================
+# POÇÃO DE HP (2 cargas, recuperação ao longo do tempo)
+# ==========================================
+
+func use_potion() -> bool:
+    # Não gasta carga se estiver morto, sem cargas ou com o HP já cheio
+    if health <= 0 or potion_charges <= 0 or health >= MAX_HEALTH:
+        return false
+    potion_charges -= 1
+    # Cada carga acrescenta 20 ticks (20 de HP). Se já houver recuperação em andamento,
+    # os ticks se somam (não desperdiça a carga anterior).
+    potion_heal_ticks_left = mini(
+        potion_heal_ticks_left + POTION_HEAL_TICKS,
+        POTION_HEAL_TICKS * POTION_MAX_CHARGES
+    )
+    potion_charges_changed.emit(potion_charges, POTION_MAX_CHARGES)
+    return true
+
+
+func add_potion_charge(amount: int = 1) -> void:
+    if amount <= 0:
+        return
+    var novo := mini(potion_charges + amount, POTION_MAX_CHARGES)
+    if novo == potion_charges:
+        return
+    potion_charges = novo
+    potion_charges_changed.emit(potion_charges, POTION_MAX_CHARGES)
+
+
+func refill_potion() -> void:
+    if potion_charges == POTION_MAX_CHARGES:
+        return
+    potion_charges = POTION_MAX_CHARGES
+    potion_charges_changed.emit(potion_charges, POTION_MAX_CHARGES)
+
+
+func _update_potion_heal(delta: float) -> void:
+    if potion_heal_ticks_left <= 0:
+        potion_heal_timer = 0.0
+        return
+    if health >= MAX_HEALTH:
+        # Já curou tudo: descarta o restante
+        potion_heal_ticks_left = 0
+        potion_heal_timer = 0.0
+        return
+
+    potion_heal_timer += delta
+    while potion_heal_timer >= POTION_HEAL_TICK_INTERVAL - 0.000001 and potion_heal_ticks_left > 0 and health < MAX_HEALTH:
+        potion_heal_timer -= POTION_HEAL_TICK_INTERVAL
+        potion_heal_ticks_left -= 1
+        health = mini(health + POTION_HEAL_TICK_AMOUNT, MAX_HEALTH)
+        health_changed.emit(health)
+
+    if health >= MAX_HEALTH or potion_heal_ticks_left <= 0:
+        potion_heal_ticks_left = 0
+        potion_heal_timer = 0.0
 
 
 func select_mount(index: int) -> void:

@@ -20,7 +20,17 @@ Controles:
   automaticamente, pois essas ações são feitas a pé.
 - Leão Alado: tem salto duplo; segurando Espaço durante a queda ele plana
   (a velocidade de queda fica limitada a 200 px/s).
+- 1: beber a Poção de HP (consome 1 carga; veja abaixo)
+- I: abrir / fechar o inventário de itens (estilo Dark Souls; veja abaixo)
 - R: reiniciar após derrota ou vitória
+
+Vida (HP):
+- O cavaleiro tem 100 pontos de vida (aparece no HUD como "HP: 100/100") e morre
+  ao chegar a 0.
+- Dano recebido: contato com inimigo comum = 20; contato com o chefe = 25;
+  bola de fogo do chefe = 20; queda no abismo = 100 (morte imediata).
+- Bloquear com o escudo (K) evita o dano; o dash também deixa invulnerável.
+- Depois de levar dano, o cavaleiro fica invulnerável por 1 s (e pisca).
 
 Estamina:
 - O personagem tem 2 cargas de estamina (aparece no HUD como "Estamina: 2/2").
@@ -45,9 +55,53 @@ Estamina:
   ~0,5 s na tela e desaparece. Um novo dash nesse meio-tempo mantém o indicador
   visível.
 
+Almas (moeda do jogo):
+- Derrotar um inimigo comum concede 10 almas; derrotar o chefe concede 50.
+- O total aparece no HUD, no final da linha ("Almas: N"), e é mantido ao avançar
+  para a Fase 2. Ao ganhar almas, um número azul "+N" aparece logo ao lado do
+  total de almas, acumula ganhos seguidos e some em fade.
+- Ordem do HUD: Fase, HP, Estamina, Poção e Almas (as almas ficam por último
+  para o "+N" aparecer sempre ao lado do total).
+- As almas são reiniciadas ao recomeçar a partida (R após derrota ou vitória).
+
+Inventário de itens (tecla I, estilo Dark Souls):
+- Abre uma tela cheia que pausa o jogo; feche com I ou Esc.
+- Abas de categorias (Q / E): Armas, Escudos, Armaduras e Itens.
+- Navegue pela grade de slots com W/A/S/D ou setas. O painel à direita mostra
+  o ícone, o nome, se o item está equipado, os atributos e a descrição.
+- O inventário contém por enquanto a Poção de HP na aba Itens; os demais itens
+  serão adicionados posteriormente. A estrutura já está pronta para receber
+  itens equipados, consumíveis e frascos com cargas.
+- Enter usa o item selecionado (beber a poção ou consumir itens consumíveis).
+- O total de almas aparece no canto superior direito do inventário.
+
+Poção de HP (estilo Path of Exile):
+- É o primeiro item do inventário (aba Itens) e a menor versão do frasco:
+  possui 2 cargas.
+- Cada carga recupera 20 de HP aos poucos, ao longo de 2 segundos (1 de HP a
+  cada 0,1 s), sem interromper ataque, defesa, dash ou montaria.
+- Para usar: tecla 1 durante o jogo ou Enter com a poção selecionada no
+  inventário. A carga é gasta na hora; a recuperação fica pausada enquanto o
+  inventário está aberto e continua ao fechá-lo.
+- Não gasta carga se o HP estiver cheio ou se estiver sem cargas (0/2).
+- Derrotar inimigos não recarrega a poção. Ao entrar na Fase 2 (chefe), a
+  poção é reabastecida por completo (2/2).
+- As cargas aparecem no HUD ("Poção: 2/2") e no slot da poção no inventário
+  ("2/2", ficando vermelho quando está em 0/2); o painel de detalhes mostra
+  "FRASCO · Cargas: 2/2".
+- Usar a segunda carga enquanto a primeira ainda está curando soma os efeitos
+  (cada carga adiciona 20 de HP ao total a recuperar).
+
 Progressão:
 - Fase 1: atravesse a fase e alcance o portal roxo no final.
-- Fase 2: acerte o chefe com três dashes.
+- Inimigos comuns têm 3 pontos de vida; cada golpe de espada (J) tira 1.
+  A barra de vida fica acima de cada inimigo e muda de cor conforme ele é
+  ferido: verde (3/3), amarela (2/3) e vermelha (1/3).
+- Fase 2: o chefe tem 3 pontos de vida; cada golpe de espada (J) ou dash tira 1.
+  Uma barra de vida maior fica acima dele, além de "CHEFE: x/3" no HUD.
+- Como em Dark Souls, a barra de vida (de inimigos comuns e do chefe) só
+  aparece depois que o jogador causa dano; cada novo golpe reinicia o tempo.
+  Se o jogador passar 4 segundos sem causar dano, a barra some.
 - O chefe pisca em branco quando recebe dano.
 - O chefe atira bolas de fogo na direção do jogador a cada ~2 segundos:
   desvie pulando/andando ou segure K para bloquear com o escudo (a bola some

@@ -5,6 +5,7 @@ extends Area2D
 const SPEED := 300.0
 const RADIUS := 11.0
 const LIFETIME := 5.0
+const DAMAGE := 20 # dano da bola de fogo no HP do jogador
 
 var velocity := Vector2.ZERO
 var life := LIFETIME
@@ -64,7 +65,7 @@ func _on_body_entered(body: Node2D) -> void:
 	if body.is_in_group("player"):
 		# Se o jogador estiver defendendo, take_damage() bloqueia (faísca no escudo);
 		# durante o dash a bola também é destruída sem causar dano.
-		body.take_damage(1, global_position.x)
+		body.take_damage(DAMAGE, global_position.x)
 		queue_free()
 	elif body is StaticBody2D:
 		# Some se bater em uma parede ou plataforma do cenário

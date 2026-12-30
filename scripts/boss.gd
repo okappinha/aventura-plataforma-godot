@@ -1,13 +1,15 @@
 extends CharacterBody2D
 
 signal health_changed(value: int)
-signal defeated
+signal defeated(souls_reward: int, drop_position: Vector2)
 
 const ProjectileScript = preload("res://scripts/boss_projectile.gd")
 
 const MAX_HEALTH := 3
+const SOULS_REWARD := 50 # almas concedidas ao derrotar o chefe
 const SPEED := 85.0
 const GRAVITY := 1200.0
+const HEALTH_BAR_SHOW_TIME := 4.0 # segundos que a barra fica visível depois de levar dano
 
 # Ataque à distância (bola de fogo mirada no jogador)
 const SHOT_FIRST_DELAY := 1.5
@@ -15,6 +17,7 @@ const SHOT_INTERVAL := 2.2
 const SHOT_HEIGHT := -42.0
 
 var health := MAX_HEALTH
+var health_bar_timer := 0.0
 var left_limit := 850.0
 var right_limit := 1200.0
 var direction := 1.0
@@ -49,6 +52,10 @@ func _physics_process(delta: float) -> void:
 
 	if hit_lock_timer > 0:
 		hit_lock_timer = maxf(hit_lock_timer - delta, 0.0)
+
+	# Como em Dark Souls: a barra só aparece ao levar dano e some depois de um tempo sem dano
+	if health_bar_timer > 0.0:
+		health_bar_timer = maxf(health_bar_timer - delta, 0.0)
 
 	# Atira uma bola em direção ao jogador de tempos em tempos
 	shot_timer -= delta
@@ -93,6 +100,8 @@ func take_damage(amount: int = 1) -> void:
 		return
 
 	health = max(health - amount, 0)
+	if health > 0:
+		health_bar_timer = HEALTH_BAR_SHOW_TIME
 	hit_flash_timer = 0.18
 	hit_lock_timer = 0.45
 	# Dá um pequeno respiro antes do próximo disparo
@@ -105,7 +114,7 @@ func take_damage(amount: int = 1) -> void:
 		for ball in get_tree().get_nodes_in_group("boss_projectiles"):
 			ball.queue_free()
 
-		defeated.emit()
+		defeated.emit(SOULS_REWARD, global_position)
 		queue_free()
 		return
 
@@ -133,3 +142,28 @@ func _draw() -> void:
 
 	# Boca
 	draw_line(Vector2(-12, -25), Vector2(12, -25), Color.BLACK, 3)
+	_draw_health_bar()
+
+
+func is_health_bar_visible() -> bool:
+	return health > 0 and health_bar_timer > 0.0
+
+
+# Barra de vida do chefe, desenhada acima dele
+func _draw_health_bar() -> void:
+	if not is_health_bar_visible():
+		return
+	var bar_width := 68.0
+	var bar_height := 6.0
+	var origin := Vector2(-bar_width * 0.5, -84.0) # logo acima do corpo (topo em y=-68)
+	var ratio := clampf(float(health) / float(MAX_HEALTH), 0.0, 1.0)
+	draw_rect(Rect2(origin - Vector2(2.0, 2.0), Vector2(bar_width + 4.0, bar_height + 4.0)), Color(0.03, 0.03, 0.05, 0.9))
+	draw_rect(Rect2(origin, Vector2(bar_width, bar_height)), Color(0.20, 0.06, 0.06, 0.95))
+	if ratio <= 0.0:
+		return
+	var fill_color := Color("#2ecc71")
+	if ratio <= 0.34:
+		fill_color = Color("#e74c3c")
+	elif ratio <= 0.67:
+		fill_color = Color("#f1c40f")
+	draw_rect(Rect2(origin, Vector2(bar_width * ratio, bar_height)), fill_color)
