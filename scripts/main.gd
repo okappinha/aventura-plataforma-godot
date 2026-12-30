@@ -20,6 +20,7 @@ var stamina_max := 2
 var game_over := false
 var won := false
 var current_stage := 1
+var boss_stage_pending := false
 
 
 func _ready() -> void:
@@ -86,6 +87,7 @@ func _build_boss_level() -> void:
 
 
 func _start_boss_stage() -> void:
+    boss_stage_pending = false
     # Desativa a montaria na Fase 2 (Chefe) e desmonta se estiver montado
     if is_instance_valid(player):
         player.mount_enabled = false
@@ -284,11 +286,11 @@ func _build_scale_controls(canvas: CanvasLayer) -> void:
 
     var knight_value: float = player.knight_scale if is_instance_valid(player) else 0.44
     var horse_value: float = player.mount_scale if is_instance_valid(player) else 0.37
-    var tiger_value: float = player.tiger_mount_scale if is_instance_valid(player) else 0.32
+    var lion_value: float = player.lion_mount_scale if is_instance_valid(player) else 0.32
 
     _add_scale_slider(vbox, "Cavaleiro", 0.20, 1.00, 0.005, knight_value, Callable(player, "set_knight_scale"))
     _add_scale_slider(vbox, "Cavalo", 0.20, 1.00, 0.005, horse_value, Callable(player, "set_mount_scale"))
-    _add_scale_slider(vbox, "Tigre", 0.20, 1.00, 0.005, tiger_value, Callable(player, "set_tiger_mount_scale"))
+    _add_scale_slider(vbox, "Leão Alado", 0.20, 1.00, 0.005, lion_value, Callable(player, "set_lion_mount_scale"))
 
 
 func _add_scale_slider(parent: VBoxContainer, label_text: String, min_value: float, max_value: float, step: float, initial_value: float, setter: Callable) -> void:
@@ -379,8 +381,10 @@ func _on_player_died() -> void:
 
 
 func _on_goal_entered(body: Node2D) -> void:
-    if body == player and not game_over and not won and current_stage == 1:
-        _start_boss_stage()
+    if body == player and not game_over and not won and current_stage == 1 and not boss_stage_pending:
+        # Adiar a troca de fase evita alterar corpos físicos durante o flush de consultas
+        boss_stage_pending = true
+        call_deferred("_start_boss_stage")
 
 
 func _on_boss_defeated() -> void:
@@ -414,7 +418,7 @@ func _select_mount_option(index: int) -> void:
     if is_instance_valid(mount_panel):
         var lbl := mount_panel.find_child("MountStatusLabel", true, false) as Label
         if is_instance_valid(lbl):
-            lbl.text = "Atual: %s" % ("Tigre de Magma" if index == 1 else "Cavalo Dourado")
+            lbl.text = "Atual: %s" % ("Leão Alado" if index == 1 else "Cavalo Dourado")
     mount_panel_open = false
     if is_instance_valid(mount_panel):
         mount_panel.visible = false
@@ -472,11 +476,11 @@ func _build_mount_panel() -> void:
     btn_horse.pressed.connect(func(): _select_mount_option(0))
     vbox.add_child(btn_horse)
 
-    var btn_tiger := Button.new()
-    btn_tiger.text = "2. Tigre de Magma"
-    btn_tiger.custom_minimum_size = Vector2(0, 40)
-    btn_tiger.pressed.connect(func(): _select_mount_option(1))
-    vbox.add_child(btn_tiger)
+    var btn_lion := Button.new()
+    btn_lion.text = "2. Leão Alado"
+    btn_lion.custom_minimum_size = Vector2(0, 40)
+    btn_lion.pressed.connect(func(): _select_mount_option(1))
+    vbox.add_child(btn_lion)
 
     var btn_close := Button.new()
     btn_close.text = "Fechar (P)"

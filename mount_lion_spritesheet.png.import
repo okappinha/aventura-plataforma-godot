@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qyc5no5kl2vu"
-path="res://.godot/imported/mount_tiger_spritesheet.png-c169a8bce4c295d3006080615dd54088.ctex"
+uid="uid://b2uhsxtqwn2yn"
+path="res://.godot/imported/mount_lion_spritesheet.png-23fa639446f66cdc7601bb2f81711de1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://mount_tiger_spritesheet.png"
-dest_files=["res://.godot/imported/mount_tiger_spritesheet.png-c169a8bce4c295d3006080615dd54088.ctex"]
+source_file="res://mount_lion_spritesheet.png"
+dest_files=["res://.godot/imported/mount_lion_spritesheet.png-23fa639446f66cdc7601bb2f81711de1.ctex"]
 
 [params]
 

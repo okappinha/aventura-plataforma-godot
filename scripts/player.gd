@@ -10,8 +10,12 @@ const MOUNT_JUMP_VELOCITY := -540.0 # montaria pula mais alto que o jogador a p�
 const GRAVITY := 1200.0
 const MAX_HEALTH := 3
 
-# Salto único (sem pulo duplo)
+# Salto: a pé e nas demais montarias é único; o Leão Alado tem salto duplo
 const MAX_JUMPS := 1
+const LION_MAX_JUMPS := 2
+const LION_DOUBLE_JUMP_VELOCITY := -500.0
+# Planar com o Leão Alado: segurando o pulo na queda, a velocidade de queda é limitada
+const LION_GLIDE_FALL_SPEED := 200.0
 var jumps_remaining := MAX_JUMPS
 
 # Dash
@@ -59,6 +63,7 @@ var hurt_timer := 0.0
 
 # Montaria (Tecla M) - spritesheet 4x3: Idle, Run, Jump
 const MOUNT_SPEED := 380.0
+const LION_MOUNT_SPEED := 320.0 # Leão Alado: mais lento que o Cavalo (380) e mais rápido que a pé (260)
 # Montado no ar, a linha Jump (2) segue o arco do pulo em vez de ciclar:
 #   quadro 0 (frame 8) = impulsão/subida forte; 1 (frame 9) = subindo; 2 (frame 10) = caindo
 const MOUNT_JUMP_FAST_RISE := -300.0
@@ -77,20 +82,20 @@ var facing := 1.0
 #  - montado: mount_spritesheet 4x3 (Idle, Run, Jump)
 const KNIGHT_TEXTURE := preload("res://knight_spritesheet.png")
 const MOUNT_TEXTURE := preload("res://mount_spritesheet.png")
-const MOUNT_TIGER_TEXTURE := preload("res://mount_tiger_spritesheet.png")
-var selected_mount := 0 # 0: Cavalo, 1: Tigre de Magma
+const MOUNT_LION_TEXTURE := preload("res://mount_lion_spritesheet.png")
+var selected_mount := 0 # 0: Cavalo, 1: Leão Alado
 # Escalas dos sprites (ajustáveis em tempo real pelos sliders da interface).
 # As posições verticais são calculadas a partir da escala para os pés ficarem no chão.
 const KNIGHT_SCALE_DEFAULT := 0.44
 const MOUNT_SCALE_DEFAULT := 0.37
-const TIGER_MOUNT_SCALE_DEFAULT := 0.32
+const LION_MOUNT_SCALE_DEFAULT := 0.32
 # Distância (em px do quadro original) entre o centro do quadro e a base dos pés
 const KNIGHT_FEET_OFFSET := 68.857143
 const MOUNT_FEET_OFFSET := 105.0
-const TIGER_MOUNT_FEET_OFFSET := 111.0
+const LION_MOUNT_FEET_OFFSET := 126.0
 var knight_scale := KNIGHT_SCALE_DEFAULT
 var mount_scale := MOUNT_SCALE_DEFAULT
-var tiger_mount_scale := TIGER_MOUNT_SCALE_DEFAULT
+var lion_mount_scale := LION_MOUNT_SCALE_DEFAULT
 
 # Indicador visual de estamina: dois retângulos finos, sem borda, separados um
 # do outro e alinhados verticalmente (um por carga). Fundo preto opaco,
@@ -219,9 +224,9 @@ func _apply_sprite_state() -> void:
     if is_mounted:
         sprite.vframes = 3
         if selected_mount == 1:
-            sprite.texture = MOUNT_TIGER_TEXTURE
-            sprite.scale = Vector2(tiger_mount_scale, tiger_mount_scale)
-            sprite.position = Vector2(0.0, -TIGER_MOUNT_FEET_OFFSET * tiger_mount_scale)
+            sprite.texture = MOUNT_LION_TEXTURE
+            sprite.scale = Vector2(lion_mount_scale, lion_mount_scale)
+            sprite.position = Vector2(0.0, -LION_MOUNT_FEET_OFFSET * lion_mount_scale)
         else:
             sprite.texture = MOUNT_TEXTURE
             sprite.scale = Vector2(mount_scale, mount_scale)
@@ -247,10 +252,20 @@ func set_mount_scale(value: float) -> void:
         _apply_sprite_state()
 
 
-func set_tiger_mount_scale(value: float) -> void:
-    tiger_mount_scale = maxf(value, 0.05)
+func set_lion_mount_scale(value: float) -> void:
+    lion_mount_scale = maxf(value, 0.05)
     if is_mounted and selected_mount == 1:
         _apply_sprite_state()
+
+
+func _max_jumps() -> int:
+    # Leão Alado tem salto duplo; a pé e nas demais montarias, salto único
+    return LION_MAX_JUMPS if is_mounted and selected_mount == 1 else MAX_JUMPS
+
+
+func _is_gliding() -> bool:
+    # Planar: montado no Leão Alado, em queda e com a tecla de pulo pressionada
+    return is_mounted and selected_mount == 1 and not is_on_floor() and velocity.y > 0.0 and Input.is_action_pressed("jump")
 
 
 func set_mounted(value: bool) -> void:
@@ -262,6 +277,8 @@ func set_mounted(value: bool) -> void:
     anim_frame = 0
     anim_timer = 0.0
     last_anim_row = -1
+    if is_on_floor():
+        jumps_remaining = _max_jumps()
     _apply_sprite_state()
 
 
@@ -320,9 +337,9 @@ func _physics_process(delta: float) -> void:
             invulnerable = false
             blink_on_damage = false
 
-    # Restaura os saltos ao tocar o chão
+    # Restaura os saltos ao tocar o chão (2 no Leão Alado, 1 nas demais situações)
     if is_on_floor():
-        jumps_remaining = MAX_JUMPS
+        jumps_remaining = _max_jumps()
 
     # Montaria (tecla M): alterna entre a pé e montado (não durante dash ou ataque)
     if mount_enabled and Input.is_action_just_pressed("mount") and not is_dashing and not is_attacking:
@@ -395,15 +412,23 @@ func _physics_process(delta: float) -> void:
                         combo_reset_timer = 0.0
                         attack_cooldown_timer = 0.0
 
-        # Gravidade
+        # Gravidade (planar: montado no Leão Alado, segurando o pulo na queda)
         if not is_on_floor():
             velocity.y += GRAVITY * delta
+            if _is_gliding():
+                velocity.y = minf(velocity.y, LION_GLIDE_FALL_SPEED)
         elif velocity.y > 0:
             velocity.y = 0
 
-        # Salto e salto duplo (não é possível pular enquanto defende ou ataca)
+        # Salto (Leão Alado tem salto duplo; a pé e nas demais montarias, salto único)
         if Input.is_action_just_pressed("jump") and jumps_remaining > 0 and not is_defending and not is_attacking:
-            velocity.y = MOUNT_JUMP_VELOCITY if is_mounted else JUMP_VELOCITY
+            if is_mounted and selected_mount == 1:
+                if jumps_remaining == LION_MAX_JUMPS:
+                    velocity.y = MOUNT_JUMP_VELOCITY
+                else:
+                    velocity.y = LION_DOUBLE_JUMP_VELOCITY
+            else:
+                velocity.y = MOUNT_JUMP_VELOCITY if is_mounted else JUMP_VELOCITY
             jumps_remaining -= 1
 
         # Movimentação (parado na defesa e no ataque; mais rápido montado)
@@ -412,7 +437,7 @@ func _physics_process(delta: float) -> void:
         elif is_defending or is_attacking:
             velocity.x = 0.0
         elif is_mounted:
-            velocity.x = direction * MOUNT_SPEED
+            velocity.x = direction * (LION_MOUNT_SPEED if selected_mount == 1 else MOUNT_SPEED)
         else:
             velocity.x = direction * SPEED
 

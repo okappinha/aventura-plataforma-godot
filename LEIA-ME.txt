@@ -9,14 +9,17 @@ Como abrir:
 
 Controles:
 - A / D ou setas: mover
-- Espaço ou seta para cima: pular (salto duplo)
+- Espaço ou seta para cima: pular (salto único; no Leão Alado é salto duplo)
 - Shift esquerdo: dash (usa 1 das 2 cargas de estamina; veja abaixo)
 - J: atacar
 - K (segurar): defender com o escudo (bloqueia golpes de inimigos e do chefe).
   Enquanto defende, o cavaleiro fica parado no mesmo lugar (não anda e não pula).
-- M: montar / desmontar a montaria (cavalo). Montado o cavaleiro fica mais
-  rápido (380 em vez de 260). J, K ou Shift (ataque, defesa, dash) desmontam
+- M: montar / desmontar a montaria (use P para escolher entre Cavalo Dourado e
+  Leão Alado). Montado o cavaleiro fica mais rápido (Cavalo Dourado: 380;
+  Leão Alado: 320; a pé: 260). J, K ou Shift (ataque, defesa, dash) desmontam
   automaticamente, pois essas ações são feitas a pé.
+- Leão Alado: tem salto duplo; segurando Espaço durante a queda ele plana
+  (a velocidade de queda fica limitada a 200 px/s).
 - R: reiniciar após derrota ou vitória
 
 Estamina:
